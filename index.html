@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Quick Bazaar</title>
+<style>
+body{margin:0;font-family:sans-serif;background:#f4f6fb;color:#142033}
+header{background:#142a5c;color:#fff;padding:16px;border-bottom:5px solid #f47b20}
+h1{margin:0}
+main{max-width:900px;margin:auto;padding:12px}
+nav{display:flex;gap:8px;overflow-x:auto;padding-bottom:8px}
+button{font:inherit;padding:8px 12px;border:1px solid #c5cbdb;border-radius:8px;background:#fff;color:#142033;white-space:nowrap}
+button.on{background:#f47b20;color:#111}
+#list{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
+article{background:#fff;border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:8px}
+article img{width:100%;aspect-ratio:1;object-fit:contain}
+article b{flex:1}
+article a{background:#f47b20;color:#111;padding:9px;border-radius:8px;text-align:center;text-decoration:none}
+footer{padding:20px;text-align:center;font-size:14px}
+</style>
+</head>
+<body>
+<header><h1>Quick Bazaar</h1>Handpicked items for home, fashion and gadgets</header>
+<main><nav id="tabs"></nav><div id="list"></div></main>
+<footer>
+<p>As an Amazon Associate I earn from qualifying purchases.</p>
+<details><summary>Privacy Policy</summary>
+<p>This site does not ask for your name, phone number or payment details. Purchases happen on Amazon. Third-party vendors, including Google, may use cookies to show ads based on your earlier visits. You can turn this off at adssettings.google.com.</p>
+</details>
+</footer>
+
+<!-- ===== Add new products below, one per line =====
+category | affiliate link | name | photo file (or blank)
+-->
+<script type="text/plain" id="products">
+Kitchen | https://www.amazon.in/shop/jmpatel0a?tag=jmpatel0a-21 | See kitchen items |
+Gadgets | https://www.amazon.in/shop/jmpatel0a?tag=jmpatel0a-21 | See gadgets |
+</script>
+
+<script>
+const items = document.getElementById("products").textContent.split("\n")
+  .map(line => line.split("|").map(s => s.trim()))
+  .filter(p => p[0] && p[1] && p[1].startsWith("https://") && p[2]);
+const tabs = document.getElementById("tabs"), list = document.getElementById("list");
+const el = (tag, props) => Object.assign(document.createElement(tag), props);
+function show(cat){
+  [...tabs.children].forEach(b => b.className = b.textContent === cat ? "on" : "");
+  list.replaceChildren(...items.filter(p => cat === "All" || p[0] === cat).map(([c, link, name, photo]) => {
+    const card = el("article", {});
+    if (photo) {
+      const a = el("a", {href: link, target: "_blank", rel: "sponsored nofollow noopener"});
+      a.style.cssText = "background:none;padding:0";
+      a.append(el("img", {src: photo, alt: name}));
+      card.append(a);
+    }
+    card.append(el("b", {textContent: name}),
+      el("a", {href: link, target: "_blank", rel: "sponsored nofollow noopener", textContent: "View on Amazon"}));
+    return card;
+  }));
+}
+new Set(["All", ...items.map(p => p[0])]).forEach(c => tabs.append(el("button", {textContent: c, onclick: () => show(c)})));
+show("All");
+</script>
+</body>
+</html>

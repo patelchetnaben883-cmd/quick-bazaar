@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Admin - Quick Bazaar</title>
+<style>
+body{font-family:sans-serif;max-width:480px;margin:auto;padding:14px;background:#f4f6fb;color:#142033}
+h1{color:#142a5c}
+input,button{font:inherit;width:100%;box-sizing:border-box;padding:10px;margin:6px 0;border-radius:8px;border:1px solid #c5cbdb}
+button{background:#f47b20;color:#111}
+</style>
+</head>
+<body>
+<h1>Add New Product</h1>
+<form id="f">
+<input id="token" type="password" placeholder="GitHub token (first time)" required>
+<input id="cat" placeholder="Category (e.g. Kitchen)" required>
+<input id="link" type="url" placeholder="Affiliate link" required>
+<input id="name" placeholder="Product name" required>
+<label>Photo (optional)<input id="photo" type="file" accept="image/*"></label>
+<button id="save">Add</button>
+</form>
+<p id="msg"></p>
+<script>
+const $ = id => document.getElementById(id);
+const owner = location.hostname.split(".")[0];
+const repo = location.pathname.split("/")[1];
+const api = `https://api.github.com/repos/${owner}/${repo}/contents/`;
+try { $("token").value = localStorage.getItem("qb_token") || ""; } catch {}
+
+async function gh(path, body){
+  const res = await fetch(api + path, {
+    method: body ? "PUT" : "GET",
+    cache: "no-store",
+    headers: {Authorization: "Bearer " + $("token").value.trim(), Accept: "application/vnd.github+json"},
+    body: body && JSON.stringify(body)
+  });
+  if (!res.ok) throw new Error("GitHub error " + res.status + ". Check the token and repo.");
+  return res.json();
+}
+const toBase64 = bytes => btoa(Array.from(bytes, b => String.fromCharCode(b)).join(""));
+const clean = s => s.replace(/[|<>\r\n]/g, " ").trim();
+
+$("f").onsubmit = async e => {
+  e.preventDefault();
+  const link = $("link").value.trim();
+  if (!/^https:\/\/(amzn\.to|link\.amazon|(www\.)?amazon\.in)\/[^|<>\s]*$/.test(link)) return $("msg").textContent = "Enter an Amazon link only.";
+  $("save").disabled = true;
+  $("msg").textContent = "Adding…";
+  try {
+    let photo = "";
+    const file = $("photo").files[0];
+    if (file) {
+      photo = Date.now() + "." + file.name.split(".").pop().toLowerCase();
+      await gh(photo, {message: "photo", content: toBase64(new Uint8Array(await file.arrayBuffer()))});
+    }
+    const old = await gh("index.html");
+    const html = new TextDecoder().decode(Uint8Array.from(atob(old.content.replace(/\n/g, "")), c => c.charCodeAt(0)));
+    const mark = '<script type="text/plain" id="products">';
+    if (!html.includes(mark)) throw new Error("Products line not found in index.html.");
+    const line = [clean($("cat").value), link, clean($("name").value), photo].join(" | ");
+    const updated = html.replace(mark, () => mark + "\n" + line);
+    await gh("index.html", {message: "New product", sha: old.sha, content: toBase64(new TextEncoder().encode(updated))});
+    try { localStorage.setItem("qb_token", $("token").value.trim()); } catch {}
+    ["link", "name", "photo"].forEach(id => $(id).value = "");
+    $("msg").textContent = "Added. It will show on the site in 1-2 minutes.";
+  } catch (err) { $("msg").textContent = err.message; }
+  $("save").disabled = false;
+};
+</script>
+</body>
+</html>
