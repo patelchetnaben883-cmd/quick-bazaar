@@ -83,7 +83,10 @@ body{margin:0;background:#f5f4f2;font-family:sans-serif;color:#1d2433}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(145px,1fr));gap:12px}
 .card{background:#fff;border-radius:14px;padding:10px;display:flex;flex-direction:column;gap:8px;min-width:0}
 .strip{display:flex;overflow-x:auto;scroll-snap-type:x mandatory}
-.strip a{flex:0 0 100%;scroll-snap-align:start}.strip img{width:100%;aspect-ratio:1;object-fit:contain}
+.strip::-webkit-scrollbar{display:none}.strip{scrollbar-width:none}
+.card .strip a{flex:0 0 100%;scroll-snap-align:start;background:none;padding:0;border-radius:0}
+.pics{position:relative}.pics span{position:absolute;right:6px;top:6px;background:#000a;color:#fff;font-size:12px;padding:2px 8px;border-radius:10px}
+.dots{display:flex;justify-content:center;gap:5px;flex-wrap:wrap}.dots i{width:12px;height:12px;border-radius:50%;border:2px solid #fff}.dots i.on{box-shadow:0 0 0 2px #333}.strip img{width:100%;aspect-ratio:1;object-fit:contain}
 .card b{flex:1}.card small{text-align:center;color:#777}
 .buy{background:#f47b20;color:#111;padding:9px;border-radius:8px;text-align:center;text-decoration:none}
 @media(max-width:700px){.side{display:none;position:fixed;inset:0 25% 0 0;overflow:auto;z-index:5;box-shadow:0 0 0 100vmax #0007}.side.open{display:block}.side .x{display:block;font-size:18px;font-weight:bold;text-align:right}}`}));
@@ -99,8 +102,22 @@ body{margin:0;background:#f5f4f2;font-family:sans-serif;color:#1d2433}
     title.textContent = sub || cat || "Latest products";
     grid.replaceChildren(...rows.map(([c, url, name, photo]) => {
       const card = el("article", {className: "card"}), photos = list(photo);
-      if (photos.length) card.append(el("div", {className: "strip"}, ...photos.map(src => link(url, {}, el("img", {src, alt: name, loading: "lazy"})))));
-      if (photos.length > 1) card.append(el("small", {textContent: photos.length + " photos ‹ swipe ›"}));
+      if (photos.length) {
+        const strip = el("div", {className: "strip"}, ...photos.map(src => link(url, {}, el("img", {src, alt: name, loading: "lazy"}))));
+        const pics = el("div", {className: "pics"}, strip);
+        card.append(pics);
+        if (photos.length > 1) {
+          const count = el("span", {textContent: "1/" + photos.length});
+          const dots = el("div", {className: "dots"}, ...photos.map((x, i) => el("i", {className: i ? "" : "on", style: "background:" + ["#e53935","#1e88e5","#43a047","#fdd835","#8e24aa","#fb8c00","#00897b"][i % 7], onclick: () => strip.scrollTo({left: i * strip.clientWidth, behavior: "smooth"})})));
+          strip.onscroll = () => {
+            const n = Math.round(strip.scrollLeft / strip.clientWidth);
+            count.textContent = (n + 1) + "/" + photos.length;
+            [...dots.children].forEach((d, i) => d.className = i === n ? "on" : "");
+          };
+          pics.append(count);
+          card.append(dots);
+        }
+      }
       card.append(el("b", {textContent: name}), link(url, {className: "buy", textContent: "View on Amazon"}));
       return card;
     }));
