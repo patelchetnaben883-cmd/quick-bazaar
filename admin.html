@@ -24,11 +24,12 @@ button{background:#f47b20;color:#111}
 <label>Photo (optional)<input id="photo" type="file" accept="image/*"></label>
 <button id="save">Add</button>
 </form>
-<p id="msg"></p>
 <h2>Delete products</h2>
 <button type="button" id="showlist">Show my products</button>
-<input id="search" type="search" placeholder="Search by name or category">
+<select id="search"><option value="">All categories</option></select>
 <div id="items"></div>
+<button type="button" id="clean">Delete unused photos</button>
+<p id="msg"></p>
 <script>
 const $ = id => document.getElementById(id);
 const owner = location.hostname.split(".")[0];
@@ -54,9 +55,9 @@ fetch("index.html", {cache: "no-store"}).then(r => r.text()).then(t => {
   fill($("cat").value);
 }).catch(() => {});
 
-async function gh(path, body){
+async function gh(path, body, method){
   const res = await fetch(api + path, {
-    method: body ? "PUT" : "GET",
+    method: method || (body ? "PUT" : "GET"),
     cache: "no-store",
     headers: {Authorization: "Bearer " + $("token").value.trim(), Accept: "application/vnd.github+json"},
     body: body && JSON.stringify(body)
@@ -74,14 +75,25 @@ async function showList(){
     const block = decode((await gh("index.html")).content).split(mark)[1].split("<")[0];
     const lines = block.split("\n").filter(l => l.includes("https://"));
     $("items").replaceChildren(...lines.map(line => {
-      const [c, , name] = line.split("|").map(x => x.trim());
+      const [c, , name, photo] = line.split("|").map(x => x.trim());
       const b = document.createElement("button");
       b.type = "button";
       b.textContent = "Delete: " + name + " (" + c + ")";
+      b.dataset.cat = c;
+      if (photo) {
+        const img = new Image();
+        img.src = photo;
+        img.style.cssText = "display:block;width:90px;height:90px;object-fit:contain;margin:0 auto 6px;background:#fff";
+        b.prepend(img);
+      }
       b.onclick = () => remove(line, name);
       return b;
     }));
     if (!lines.length) $("items").textContent = "No products.";
+    const chosen = $("search").value;
+    const used = [...new Set(lines.map(l => l.split("|")[0].trim()))];
+    $("search").replaceChildren(new Option("All categories", ""), ...used.map(c => new Option(c, c)));
+    $("search").value = used.includes(chosen) ? chosen : "";
     filter();
   } catch (err) { $("msg").textContent = err.message; }
 }
@@ -93,15 +105,39 @@ async function remove(line, name){
     const updated = decode(old.content).replace("\n" + line + "\n", () => "\n");
     await gh("index.html", {message: "Delete product", sha: old.sha, content: toBase64(new TextEncoder().encode(updated))});
     $("msg").textContent = "Deleted. The site updates in 1-2 minutes.";
+    const photo = line.split("|")[3]?.trim();
+    const inUse = updated.split("\n").some(l => l.split("|")[3]?.trim() === photo);
+    if (photo && !photo.startsWith("http") && !inUse) {
+      try {
+        const file = await gh(photo);
+        await gh(photo, {message: "Delete photo", sha: file.sha}, "DELETE");
+      } catch { $("msg").textContent = "Product deleted, but its photo file could not be removed."; }
+    }
   } catch (err) { $("msg").textContent = err.message; }
   await showList();
 }
 function filter(){
-  const q = $("search").value.trim().toLowerCase();
-  $("items").querySelectorAll("button").forEach(b => b.hidden = !b.textContent.toLowerCase().includes(q));
+  const q = $("search").value;
+  $("items").querySelectorAll("button").forEach(x => x.hidden = q !== "" && x.dataset.cat !== q);
 }
-$("search").oninput = filter;
+$("search").onchange = filter;
 $("showlist").onclick = showList;
+$("clean").onclick = async () => {
+  $("clean").disabled = true;
+  try {
+    const html = decode((await gh("index.html")).content);
+    if (!html.includes(mark)) throw new Error("Products line not found in index.html.");
+    let files = await gh("");
+    if (files.some(f => f.name === "photos" && f.type === "dir")) files = files.concat(await gh("photos"));
+    const unused = files.filter(f => f.type === "file" && /^\d{13}\.\w+$/.test(f.name) && !html.includes(f.name));
+    if (!unused.length) $("msg").textContent = "No unused photos.";
+    else if (confirm("Delete " + unused.length + " unused photos?")) {
+      for (const f of unused) await gh(f.path, {message: "Delete photo", sha: f.sha}, "DELETE");
+      $("msg").textContent = "Deleted " + unused.length + " unused photos.";
+    }
+  } catch (err) { $("msg").textContent = err.message; }
+  $("clean").disabled = false;
+};
 
 $("f").onsubmit = async e => {
   e.preventDefault();
