@@ -89,7 +89,7 @@ body{margin:0;background:#f5f4f2;font-family:sans-serif;color:#1d2433}
 @media(max-width:700px){.side{display:none;position:fixed;inset:0 25% 0 0;overflow:auto;z-index:5;box-shadow:0 0 0 100vmax #0007}.side.open{display:block}.side .x{display:block;font-size:18px;font-weight:bold;text-align:right}}`}));
   document.querySelectorAll("header,main").forEach(n => n.remove());
   const used = new Set(items.map(p => p[0]));
-  const mains = [...new Set([...Object.keys(CATS), ...used])].filter(m => used.has(m));
+  const mains = [...new Set([...Object.keys(CATS), ...used])];
   const search = el("input", {type: "search", placeholder: "Search products"});
   const side = el("aside", {className: "side"}), title = el("h3"), grid = el("div", {className: "grid"}), chips = el("div", {className: "row"});
   let cat = "", sub = "";
@@ -105,7 +105,7 @@ body{margin:0;background:#f5f4f2;font-family:sans-serif;color:#1d2433}
       return card;
     }));
     if (!rows.length) grid.textContent = "Products coming soon.";
-    const subNames = cat ? [...new Set(items.filter(p => p[0] === cat).flatMap(p => list(p[4])))] : [];
+    const subNames = cat ? [...new Set([...(CATS[cat] || []), ...items.filter(p => p[0] === cat).flatMap(p => list(p[4]))])] : [];
     side.replaceChildren(el("button", {className: "x", textContent: "✕ Close", onclick: () => side.classList.remove("open")}), ...["", ...mains].flatMap(m => {
       const b = el("button", {textContent: m || "All categories", className: m === cat && !sub ? "on" : "", onclick: () => go(m, "")});
       return m && m === cat ? [b, ...subNames.map(s => el("button", {textContent: s, className: s === sub ? "s on" : "s", onclick: () => go(m, s)}))] : [b];
@@ -115,7 +115,7 @@ body{margin:0;background:#f5f4f2;font-family:sans-serif;color:#1d2433}
   function go(c, s){
     const openSub = c && c !== cat && !s;
     cat = c; sub = s; draw();
-    if (!openSub || !items.some(p => p[0] === c && list(p[4]).length)) side.classList.remove("open");
+    if (!openSub) side.classList.remove("open");
   }
   search.oninput = draw;
   document.addEventListener("click", e => {
