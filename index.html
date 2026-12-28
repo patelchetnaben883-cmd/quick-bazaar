@@ -132,7 +132,6 @@ body{margin:0;background:#f5f4f2;font-family:sans-serif;color:#1d2433}
   const top = el("div", {className: "top"}, el("button", {className: "menu", textContent: "☰", onclick: () => side.classList.toggle("open")}), logo(52), el("b", {textContent: "Quick Bazaar"}), search);
   const tiles = el("div", {className: "row"}, ...mains.map(m => el("button", {className: "tile", onclick: () => { go(m, ""); side.classList.remove("open"); }}, el("span", {textContent: ICONS[Object.keys(CATS).indexOf(m)] || "🛍️"}), m)));
   const content = el("div", {className: "content"},
-    el("div", {className: "hero"}, logo(96), el("h2", {textContent: "Handpicked finds"}), el("p", {textContent: "Fashion, home, gadgets and more."})),
     el("h3", {textContent: "Popular categories"}), tiles, title, chips, grid);
   document.body.prepend(top, el("div", {className: "wrap"}, side, content));
   draw();
