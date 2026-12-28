@@ -57,6 +57,7 @@ body{margin:0;background:#f5f4f2;font-family:sans-serif;color:#1d2433}
 .side button{display:block;width:100%;text-align:left;border:0;background:none;padding:9px;font:inherit;color:#1d2433}
 .side button.on{background:#fff1e3;color:#c25700;font-weight:bold}
 .side .s{padding-left:24px;font-size:14px}
+.side .x{display:none}
 .content{flex:1;min-width:0;padding:12px}
 .hero{background:linear-gradient(120deg,#f47b20,#ffa53d);color:#fff;border-radius:14px;padding:20px}
 .hero h2{margin:0 0 6px}.hero p{margin:0}
@@ -69,9 +70,10 @@ body{margin:0;background:#f5f4f2;font-family:sans-serif;color:#1d2433}
 .strip a{flex:0 0 100%;scroll-snap-align:start}.strip img{width:100%;aspect-ratio:1;object-fit:contain}
 .card b{flex:1}.card small{text-align:center;color:#777}
 .buy{background:#f47b20;color:#111;padding:9px;border-radius:8px;text-align:center;text-decoration:none}
-@media(max-width:700px){.side{display:none;position:fixed;inset:0 25% 0 0;overflow:auto;z-index:5;box-shadow:0 0 0 100vmax #0007}.side.open{display:block}}`}));
+@media(max-width:700px){.side{display:none;position:fixed;inset:0 25% 0 0;overflow:auto;z-index:5;box-shadow:0 0 0 100vmax #0007}.side.open{display:block}.side .x{display:block;font-size:18px;font-weight:bold;text-align:right}}`}));
   document.querySelectorAll("header,main").forEach(n => n.remove());
-  const mains = [...new Set([...Object.keys(CATS), ...items.map(p => p[0])])];
+  const used = new Set(items.map(p => p[0]));
+  const mains = [...new Set([...Object.keys(CATS), ...used])].filter(m => used.has(m));
   const search = el("input", {type: "search", placeholder: "Search products"});
   const side = el("aside", {className: "side"}), title = el("h3"), grid = el("div", {className: "grid"}), chips = el("div", {className: "row"});
   let cat = "", sub = "";
@@ -87,8 +89,8 @@ body{margin:0;background:#f5f4f2;font-family:sans-serif;color:#1d2433}
       return card;
     }));
     if (!rows.length) grid.textContent = "Products coming soon.";
-    const subNames = cat ? [...new Set([...(CATS[cat] || []), ...items.filter(p => p[0] === cat).flatMap(p => list(p[4]))])] : [];
-    side.replaceChildren(...["", ...mains].flatMap(m => {
+    const subNames = cat ? [...new Set(items.filter(p => p[0] === cat).flatMap(p => list(p[4])))] : [];
+    side.replaceChildren(el("button", {className: "x", textContent: "✕ Close", onclick: () => side.classList.remove("open")}), ...["", ...mains].flatMap(m => {
       const b = el("button", {textContent: m || "All categories", className: m === cat && !sub ? "on" : "", onclick: () => go(m, "")});
       return m && m === cat ? [b, ...subNames.map(s => el("button", {textContent: s, className: s === sub ? "s on" : "s", onclick: () => go(m, s)}))] : [b];
     }));
@@ -97,11 +99,14 @@ body{margin:0;background:#f5f4f2;font-family:sans-serif;color:#1d2433}
   function go(c, s){
     const openSub = c && c !== cat && !s;
     cat = c; sub = s; draw();
-    if (!openSub) side.classList.remove("open");
+    if (!openSub || !items.some(p => p[0] === c && list(p[4]).length)) side.classList.remove("open");
   }
   search.oninput = draw;
+  document.addEventListener("click", e => {
+    if (!e.composedPath().some(n => n === side || n.className === "menu")) side.classList.remove("open");
+  });
   const top = el("div", {className: "top"}, el("button", {className: "menu", textContent: "☰", onclick: () => side.classList.toggle("open")}), logo(52), el("b", {textContent: "Quick Bazaar"}), search);
-  const tiles = el("div", {className: "row"}, ...Object.keys(CATS).map((m, i) => el("button", {className: "tile", onclick: () => { go(m, ""); side.classList.remove("open"); }}, el("span", {textContent: ICONS[i]}), m)));
+  const tiles = el("div", {className: "row"}, ...mains.map(m => el("button", {className: "tile", onclick: () => { go(m, ""); side.classList.remove("open"); }}, el("span", {textContent: ICONS[Object.keys(CATS).indexOf(m)] || "🛍️"}), m)));
   const content = el("div", {className: "content"},
     el("div", {className: "hero"}, logo(96), el("h2", {textContent: "Handpicked finds"}), el("p", {textContent: "Fashion, home, gadgets and more."})),
     el("h3", {textContent: "Popular categories"}), tiles, title, chips, grid);
