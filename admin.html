@@ -19,9 +19,11 @@ button{background:#f47b20;color:#111}
 <input id="token" type="password" placeholder="GitHub token (first time)" required>
 <select id="cat" required></select>
 <input id="newcat" placeholder="New category name" hidden>
+<select id="sub"></select>
+<input id="newsub" placeholder="New subcategory name" hidden>
 <input id="link" type="url" placeholder="Affiliate link" required>
 <input id="name" placeholder="Product name" required>
-<label>Photo (optional)<input id="photo" type="file" accept="image/*"></label>
+<label>Photos (you can select more than one)<input id="photo" type="file" accept="image/*" multiple></label>
 <button id="save">Add</button>
 </form>
 <h2>Delete products</h2>
@@ -38,20 +40,30 @@ const api = `https://api.github.com/repos/${owner}/${repo}/contents/`;
 try { $("token").value = localStorage.getItem("qb_token") || ""; } catch {}
 
 const cats = new Set(["Sarees","Shirts","T-Shirts","Electronics","Mobile Accessories","Beauty","Home Utility","Kitchen","Gadgets","Bags","Footwear","Ladies Fashion"]);
+const subs = {};
+function fillSub(selected){
+  const list = [...(subs[$("cat").value] || [])];
+  $("sub").replaceChildren(new Option("No subcategory", ""), ...list.map(c => new Option(c, c)), new Option("+ New subcategory", "__new"));
+  $("sub").value = selected;
+  $("newsub").hidden = true;
+}
+$("sub").onchange = () => $("newsub").hidden = $("sub").value !== "__new";
 function fill(selected){
   $("cat").replaceChildren(new Option("Select category", ""), ...[...cats].map(c => new Option(c, c)), new Option("+ New category", "__new"));
   $("cat").value = selected;
+  fillSub("");
 }
 $("cat").onchange = () => {
   const isNew = $("cat").value === "__new";
   $("newcat").hidden = !isNew;
   $("newcat").required = isNew;
+  fillSub("");
 };
 fill("");
 fetch("index.html", {cache: "no-store"}).then(r => r.text()).then(t => {
   const block = t.split('<script type="text/plain" id="products">')[1];
   if (!block) return;
-  block.split("<")[0].split("\n").forEach(l => { const c = l.split("|")[0].trim(); if (c && l.includes("https://")) cats.add(c); });
+  block.split("<")[0].split("\n").forEach(l => { const [c, , , , sc] = l.split("|").map(x => x.trim()); if (c && l.includes("https://")) { cats.add(c); if (sc) (subs[c] ||= new Set()).add(sc); } });
   fill($("cat").value);
 }).catch(() => {});
 
@@ -68,6 +80,56 @@ async function gh(path, body, method){
 const toBase64 = bytes => btoa(Array.from(bytes, b => String.fromCharCode(b)).join(""));
 const clean = s => s.replace(/[|<>\r\n]/g, " ").trim();
 
+function siteCode(){
+  const items = document.getElementById("products").textContent.split("\n")
+    .map(line => line.split("|").map(s => s.trim()))
+    .filter(p => p[0] && p[1] && p[1].startsWith("https://") && p[2]);
+  const tabs = document.getElementById("tabs"), list = document.getElementById("list");
+  const subtabs = document.createElement("nav");
+  tabs.after(subtabs);
+  const el = (tag, props) => Object.assign(document.createElement(tag), props);
+  const mark = (nav, label) => [...nav.children].forEach(b => b.className = b.textContent === label ? "on" : "");
+  const link = (href, props) => el("a", {href, target: "_blank", rel: "sponsored nofollow noopener", ...props});
+  function cards(rows){
+    list.replaceChildren(...rows.map(([c, url, name, photo]) => {
+      const card = el("article", {});
+      const photos = (photo || "").split(",").filter(Boolean);
+      if (photos.length) {
+        const strip = el("div", {});
+        strip.style.cssText = "display:flex;overflow-x:auto;scroll-snap-type:x mandatory";
+        photos.forEach(src => {
+          const a = link(url);
+          a.style.cssText = "background:none;padding:0;flex:0 0 100%;scroll-snap-align:start";
+          a.append(el("img", {src, alt: name, loading: "lazy"}));
+          strip.append(a);
+        });
+        card.append(strip);
+        if (photos.length > 1) {
+          const count = el("small", {textContent: "1 / " + photos.length + "  ‹ swipe ›"});
+          count.style.textAlign = "center";
+          strip.onscroll = () => count.textContent = (Math.round(strip.scrollLeft / strip.clientWidth) + 1) + " / " + photos.length + "  ‹ swipe ›";
+          card.append(count);
+        }
+      }
+      card.append(el("b", {textContent: name}), link(url, {textContent: "View on Amazon"}));
+      return card;
+    }));
+  }
+  function show(cat){
+    mark(tabs, cat);
+    const rows = items.filter(p => cat === "All" || p[0] === cat);
+    const names = cat === "All" ? [] : [...new Set(rows.map(p => p[4]).filter(Boolean))];
+    subtabs.replaceChildren(...(names.length ? ["All " + cat, ...names] : []).map((label, i) => el("button", {textContent: label, onclick: () => {
+      mark(subtabs, label);
+      cards(i ? rows.filter(p => p[4] === label) : rows);
+    }})));
+    mark(subtabs, "All " + cat);
+    cards(rows);
+  }
+  new Set(["All", ...items.map(p => p[0])]).forEach(c => tabs.append(el("button", {textContent: c, onclick: () => show(c)})));
+  show("All");
+}
+const upgrade = html => html.replace(/\n<script>\n[\s\S]*?\n<\/script>/, () => "\n<script>\n(" + siteCode + ")();\n<\/script>");
 const mark = '<script type="text/plain" id="products">';
 const decode = c => new TextDecoder().decode(Uint8Array.from(atob(c.replace(/\n/g, "")), x => x.charCodeAt(0)));
 async function showList(){
@@ -82,7 +144,7 @@ async function showList(){
       b.dataset.cat = c;
       if (photo) {
         const img = new Image();
-        img.src = photo;
+        img.src = photo.split(",")[0];
         img.style.cssText = "display:block;width:90px;height:90px;object-fit:contain;margin:0 auto 6px;background:#fff";
         b.prepend(img);
       }
@@ -105,13 +167,12 @@ async function remove(line, name){
     const updated = decode(old.content).replace("\n" + line + "\n", () => "\n");
     await gh("index.html", {message: "Delete product", sha: old.sha, content: toBase64(new TextEncoder().encode(updated))});
     $("msg").textContent = "Deleted. The site updates in 1-2 minutes.";
-    const photo = line.split("|")[3]?.trim();
-    const inUse = updated.split("\n").some(l => l.split("|")[3]?.trim() === photo);
-    if (photo && !photo.startsWith("http") && !inUse) {
+    for (const photo of (line.split("|")[3] || "").split(",").map(x => x.trim())) {
+      if (!photo || photo.startsWith("http") || updated.includes(photo)) continue;
       try {
         const file = await gh(photo);
         await gh(photo, {message: "Delete photo", sha: file.sha}, "DELETE");
-      } catch { $("msg").textContent = "Product deleted, but its photo file could not be removed."; }
+      } catch { $("msg").textContent = "Product deleted, but a photo file could not be removed."; }
     }
   } catch (err) { $("msg").textContent = err.message; }
   await showList();
@@ -146,23 +207,26 @@ $("f").onsubmit = async e => {
   $("save").disabled = true;
   $("msg").textContent = "Adding…";
   try {
-    let photo = "";
-    const file = $("photo").files[0];
-    if (file) {
-      photo = "photos/" + Date.now() + "." + file.name.split(".").pop().toLowerCase();
-      await gh(photo, {message: "photo", content: toBase64(new Uint8Array(await file.arrayBuffer()))});
+    const names = [];
+    for (const file of $("photo").files) {
+      const path = "photos/" + Date.now() + "." + file.name.split(".").pop().toLowerCase();
+      await gh(path, {message: "photo", content: toBase64(new Uint8Array(await file.arrayBuffer()))});
+      names.push(path);
     }
+    const photo = names.join(",");
     const old = await gh("index.html");
     const html = new TextDecoder().decode(Uint8Array.from(atob(old.content.replace(/\n/g, "")), c => c.charCodeAt(0)));
     const mark = '<script type="text/plain" id="products">';
     if (!html.includes(mark)) throw new Error("Products line not found in index.html.");
     const category = clean($("cat").value === "__new" ? $("newcat").value : $("cat").value);
     if (!category) throw new Error("Enter a category name.");
-    const line = [category, link, clean($("name").value), photo].join(" | ");
-    const updated = html.replace(mark, () => mark + "\n" + line);
+    const sub = clean($("sub").value === "__new" ? $("newsub").value : $("sub").value);
+    const line = [category, link, clean($("name").value), photo, sub].join(" | ");
+    const updated = upgrade(html.replace(mark, () => mark + "\n" + line));
     await gh("index.html", {message: "New product", sha: old.sha, content: toBase64(new TextEncoder().encode(updated))});
     try { localStorage.setItem("qb_token", $("token").value.trim()); } catch {}
-    cats.add(category); fill(category);
+    cats.add(category); if (sub) (subs[category] ||= new Set()).add(sub);
+    fill(category); fillSub(sub); $("newsub").value = "";
     $("newcat").hidden = true; $("newcat").required = false;
     ["newcat", "link", "name", "photo"].forEach(id => $(id).value = "");
     $("msg").textContent = "Added. It will show on the site in 1-2 minutes.";
