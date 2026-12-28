@@ -86,6 +86,7 @@ body{margin:0;background:#f5f4f2;font-family:sans-serif;color:#1d2433}
 .strip::-webkit-scrollbar{display:none}.strip{scrollbar-width:none}
 .card .strip a{flex:0 0 100%;scroll-snap-align:start;background:none;padding:0;border-radius:0}
 .pics{position:relative}.pics span{position:absolute;right:6px;top:6px;background:#000a;color:#fff;font-size:12px;padding:2px 8px;border-radius:10px}
+.pics button{position:absolute;top:50%;transform:translateY(-50%);width:32px;height:32px;border:0;border-radius:50%;background:#0008;color:#fff;font-size:22px;line-height:1;padding:0}.pics .prev{left:4px}.pics .next{right:4px}
 .dots{display:flex;justify-content:center;gap:5px;flex-wrap:wrap}.dots i{width:12px;height:12px;border-radius:50%;border:2px solid #fff}.dots i.on{box-shadow:0 0 0 2px #333}.strip img{width:100%;aspect-ratio:1;object-fit:contain}
 .card b{flex:1}.card small{text-align:center;color:#777}
 .buy{background:#f47b20;color:#111;padding:9px;border-radius:8px;text-align:center;text-decoration:none}
@@ -114,7 +115,11 @@ body{margin:0;background:#f5f4f2;font-family:sans-serif;color:#1d2433}
             count.textContent = (n + 1) + "/" + photos.length;
             [...dots.children].forEach((d, i) => d.className = i === n ? "on" : "");
           };
-          pics.append(count);
+          const arrow = (cls, text, step) => el("button", {className: cls, textContent: text, onclick: () => {
+            const n = Math.round(strip.scrollLeft / strip.clientWidth);
+            strip.scrollTo({left: ((n + step + photos.length) % photos.length) * strip.clientWidth, behavior: "smooth"});
+          }});
+          pics.append(count, arrow("prev", "‹", -1), arrow("next", "›", 1));
           card.append(dots);
         }
       }
