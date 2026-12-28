@@ -25,6 +25,9 @@ button{background:#f47b20;color:#111}
 <button id="save">Add</button>
 </form>
 <p id="msg"></p>
+<h2>Delete products</h2>
+<button type="button" id="showlist">Show my products</button>
+<div id="items"></div>
 <script>
 const $ = id => document.getElementById(id);
 const owner = location.hostname.split(".")[0];
@@ -62,6 +65,36 @@ async function gh(path, body){
 }
 const toBase64 = bytes => btoa(Array.from(bytes, b => String.fromCharCode(b)).join(""));
 const clean = s => s.replace(/[|<>\r\n]/g, " ").trim();
+
+const mark = '<script type="text/plain" id="products">';
+const decode = c => new TextDecoder().decode(Uint8Array.from(atob(c.replace(/\n/g, "")), x => x.charCodeAt(0)));
+async function showList(){
+  try {
+    const block = decode((await gh("index.html")).content).split(mark)[1].split("<")[0];
+    const lines = block.split("\n").filter(l => l.includes("https://"));
+    $("items").replaceChildren(...lines.map(line => {
+      const [c, , name] = line.split("|").map(x => x.trim());
+      const b = document.createElement("button");
+      b.type = "button";
+      b.textContent = "Delete: " + name + " (" + c + ")";
+      b.onclick = () => remove(line, name);
+      return b;
+    }));
+    if (!lines.length) $("items").textContent = "No products.";
+  } catch (err) { $("msg").textContent = err.message; }
+}
+async function remove(line, name){
+  if (!confirm("Delete " + name + "?")) return;
+  $("items").querySelectorAll("button").forEach(b => b.disabled = true);
+  try {
+    const old = await gh("index.html");
+    const updated = decode(old.content).replace("\n" + line + "\n", () => "\n");
+    await gh("index.html", {message: "Delete product", sha: old.sha, content: toBase64(new TextEncoder().encode(updated))});
+    $("msg").textContent = "Deleted. The site updates in 1-2 minutes.";
+  } catch (err) { $("msg").textContent = err.message; }
+  await showList();
+}
+$("showlist").onclick = showList;
 
 $("f").onsubmit = async e => {
   e.preventDefault();
