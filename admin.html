@@ -27,6 +27,7 @@ button{background:#f47b20;color:#111}
 <p id="msg"></p>
 <h2>Delete products</h2>
 <button type="button" id="showlist">Show my products</button>
+<input id="search" type="search" placeholder="Search by name or category">
 <div id="items"></div>
 <script>
 const $ = id => document.getElementById(id);
@@ -81,6 +82,7 @@ async function showList(){
       return b;
     }));
     if (!lines.length) $("items").textContent = "No products.";
+    filter();
   } catch (err) { $("msg").textContent = err.message; }
 }
 async function remove(line, name){
@@ -94,6 +96,11 @@ async function remove(line, name){
   } catch (err) { $("msg").textContent = err.message; }
   await showList();
 }
+function filter(){
+  const q = $("search").value.trim().toLowerCase();
+  $("items").querySelectorAll("button").forEach(b => b.hidden = !b.textContent.toLowerCase().includes(q));
+}
+$("search").oninput = filter;
 $("showlist").onclick = showList;
 
 $("f").onsubmit = async e => {
@@ -106,7 +113,7 @@ $("f").onsubmit = async e => {
     let photo = "";
     const file = $("photo").files[0];
     if (file) {
-      photo = Date.now() + "." + file.name.split(".").pop().toLowerCase();
+      photo = "photos/" + Date.now() + "." + file.name.split(".").pop().toLowerCase();
       await gh(photo, {message: "photo", content: toBase64(new Uint8Array(await file.arrayBuffer()))});
     }
     const old = await gh("index.html");
