@@ -89,6 +89,7 @@ body{margin:0;background:#f5f4f2;font-family:sans-serif;color:#1d2433}
 .pics button{position:absolute;top:50%;transform:translateY(-50%);width:32px;height:32px;border:0;border-radius:50%;background:#0008;color:#fff;font-size:22px;line-height:1;padding:0}.pics .prev{left:4px}.pics .next{right:4px}
 .dots{display:flex;justify-content:center;gap:5px;flex-wrap:wrap}.dots i{width:12px;height:12px;border-radius:50%;border:2px solid #fff}.dots i.on{box-shadow:0 0 0 2px #333}.strip img{width:100%;aspect-ratio:1;object-fit:contain}
 .card b{flex:1}.card small{text-align:center;color:#777}
+.share{padding:8px;border:2px solid #f47b20;border-radius:8px;background:#fff;color:#c25700;font:inherit}
 .buy{background:#f47b20;color:#111;padding:9px;border-radius:8px;text-align:center;text-decoration:none}
 @media(max-width:700px){.side{display:none;position:fixed;inset:0 25% 0 0;overflow:auto;z-index:5;box-shadow:0 0 0 100vmax #0007}.side.open{display:block}.side .x{display:block;font-size:18px;font-weight:bold;text-align:right}}`}));
   document.querySelectorAll("header,main").forEach(n => n.remove());
@@ -97,6 +98,25 @@ body{margin:0;background:#f5f4f2;font-family:sans-serif;color:#1d2433}
   const search = el("input", {type: "search", placeholder: "Search products"});
   const side = el("aside", {className: "side"}), title = el("h3"), grid = el("div", {className: "grid"}), chips = el("div", {className: "row"});
   let cat = "", sub = "";
+  function share(name, url, img){
+    const text = name + "\n" + url + "\n(affiliate link)";
+    const data = {text};
+    try {
+      if (img && img.naturalWidth) {
+        const c = el("canvas", {width: img.naturalWidth, height: img.naturalHeight});
+        const x = c.getContext("2d");
+        x.fillStyle = "#fff";
+        x.fillRect(0, 0, c.width, c.height);
+        x.drawImage(img, 0, 0);
+        const bytes = Uint8Array.from(atob(c.toDataURL("image/jpeg", .9).split(",")[1]), ch => ch.charCodeAt(0));
+        const files = [new File([bytes], "product.jpg", {type: "image/jpeg"})];
+        if (navigator.canShare && navigator.canShare({files})) data.files = files;
+      }
+    } catch {}
+    const whatsapp = () => location.href = "https://wa.me/?text=" + encodeURIComponent(text);
+    if (navigator.share) navigator.share(data).catch(e => { if (e.name !== "AbortError") whatsapp(); });
+    else whatsapp();
+  }
   function draw(){
     const q = search.value.trim().toLowerCase();
     const rows = items.filter(p => (!cat || p[0] === cat) && (!sub || list(p[4]).includes(sub)) && p.join(" ").replace(p[1], "").toLowerCase().includes(q));
@@ -123,7 +143,7 @@ body{margin:0;background:#f5f4f2;font-family:sans-serif;color:#1d2433}
           card.append(dots);
         }
       }
-      card.append(el("b", {textContent: name}), link(url, {className: "buy", textContent: "View on Amazon"}));
+      card.append(el("b", {textContent: name}), link(url, {className: "buy", textContent: "View on Amazon"}), el("button", {className: "share", textContent: "📤 Share", onclick: () => share(name, url, card.querySelector(".strip img"))}));
       return card;
     }));
     if (!rows.length) grid.textContent = "Products coming soon.";
