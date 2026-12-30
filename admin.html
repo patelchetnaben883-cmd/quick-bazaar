@@ -99,7 +99,7 @@ body{margin:0;background:#f5f4f2;font-family:sans-serif;color:#1d2433}
   const side = el("aside", {className: "side"}), title = el("h3"), grid = el("div", {className: "grid"}), chips = el("div", {className: "row"});
   let cat = "", sub = "";
   function share(name, url, img){
-    const text = name + "\n" + url + "\n(affiliate link)";
+    const text = name + "\n" + url;
     const data = {text};
     try {
       if (img && img.naturalWidth) {
@@ -117,9 +117,18 @@ body{margin:0;background:#f5f4f2;font-family:sans-serif;color:#1d2433}
     if (navigator.share) navigator.share(data).catch(e => { if (e.name !== "AbortError") whatsapp(); });
     else whatsapp();
   }
+  const pid = url => [...url].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) >>> 0, 7).toString(36);
+  let only = location.hash.startsWith("#p=") ? location.hash.slice(3) : "";
+  const seeAll = el("button", {className: "share", textContent: "← See all products", onclick: () => {
+    only = "";
+    history.replaceState(null, "", location.pathname);
+    draw();
+  }});
+  window.addEventListener("hashchange", () => { only = location.hash.startsWith("#p=") ? location.hash.slice(3) : ""; draw(); });
   function draw(){
     const q = search.value.trim().toLowerCase();
-    const rows = items.filter(p => (!cat || p[0] === cat) && (!sub || list(p[4]).includes(sub)) && p.join(" ").replace(p[1], "").toLowerCase().includes(q));
+    const one = items.filter(p => only && pid(p[1]) === only);
+    const rows = one.length ? one : items.filter(p => (!cat || p[0] === cat) && (!sub || list(p[4]).includes(sub)) && p.join(" ").replace(p[1], "").toLowerCase().includes(q));
     title.textContent = sub || cat || "Latest products";
     grid.replaceChildren(...rows.map(([c, url, name, photo]) => {
       const card = el("article", {className: "card"}), photos = list(photo);
@@ -143,9 +152,14 @@ body{margin:0;background:#f5f4f2;font-family:sans-serif;color:#1d2433}
           card.append(dots);
         }
       }
-      card.append(el("b", {textContent: name}), link(url, {className: "buy", textContent: "View on Amazon"}), el("button", {className: "share", textContent: "📤 Share", onclick: () => share(name, url, card.querySelector(".strip img"))}));
+      card.append(el("b", {textContent: name}), link(url, {className: "buy", textContent: "View on Amazon"}), el("button", {className: "share", textContent: "📤 Share", onclick: () => share(name, location.origin + location.pathname + "#p=" + pid(url), card.querySelector(".strip img"))}));
       return card;
     }));
+    const single = one.length > 0;
+    seeAll.hidden = !single;
+    grid.style.gridTemplateColumns = single ? "minmax(0,420px)" : "";
+    [...title.parentNode?.children || []].forEach(n => { if (n !== title && n !== grid && n !== seeAll) n.style.display = single ? "none" : ""; });
+    if (single) title.textContent = "Shared product";
     if (!rows.length) grid.textContent = "Products coming soon.";
     const subNames = cat ? [...new Set([...(CATS[cat] || []), ...items.filter(p => p[0] === cat).flatMap(p => list(p[4]))])] : [];
     side.replaceChildren(el("button", {className: "x", textContent: "✕ Close", onclick: () => side.classList.remove("open")}), ...["", ...mains].flatMap(m => {
@@ -155,18 +169,19 @@ body{margin:0;background:#f5f4f2;font-family:sans-serif;color:#1d2433}
     chips.replaceChildren(...subNames.map(s => el("button", {textContent: s, className: "tile", onclick: () => go(cat, s)})));
   }
   function go(c, s){
+    only = "";
     const openSub = c && c !== cat && !s;
     cat = c; sub = s; draw();
     if (!openSub) side.classList.remove("open");
   }
-  search.oninput = draw;
+  search.oninput = () => { only = ""; draw(); };
   document.addEventListener("click", e => {
     if (!e.composedPath().some(n => n === side || n.className === "menu")) side.classList.remove("open");
   });
   const top = el("div", {className: "top"}, el("button", {className: "menu", textContent: "☰", onclick: () => side.classList.toggle("open")}), logo(52), el("b", {textContent: "Quick Bazaar"}), search);
   const tiles = el("div", {className: "row"}, ...mains.map(m => el("button", {className: "tile", onclick: () => { go(m, ""); side.classList.remove("open"); }}, el("span", {textContent: ICONS[Object.keys(CATS).indexOf(m)] || "🛍️"}), m)));
   const content = el("div", {className: "content"},
-    el("h3", {textContent: "Popular categories"}), tiles, title, chips, grid);
+    el("h3", {textContent: "Popular categories"}), tiles, title, chips, grid, seeAll);
   document.body.prepend(top, el("div", {className: "wrap"}, side, content));
   draw();
 }
