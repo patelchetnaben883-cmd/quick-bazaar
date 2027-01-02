@@ -33,6 +33,7 @@ button{background:#f47b20;color:#111}
 </form>
 <p id="msg"></p>
 <button type="button" id="design">Update site design</button>
+<button type="button" id="links">Make photo links</button>
 <h2>Edit or delete products</h2>
 <button type="button" id="showlist">Show my products</button>
 <select id="search"><option value="">All categories</option></select>
@@ -152,7 +153,11 @@ body{margin:0;background:#f5f4f2;font-family:sans-serif;color:#1d2433}
           card.append(dots);
         }
       }
-      card.append(el("b", {textContent: name}), link(url, {className: "buy", textContent: "View on Amazon"}), el("button", {className: "share", textContent: "📤 Share", onclick: () => share(name, location.origin + location.pathname + "#p=" + pid(url), card.querySelector(".strip img"))}));
+      card.append(el("b", {textContent: name}), link(url, {className: "buy", textContent: "View on Amazon"}), el("button", {className: "share", textContent: "📤 Share", onclick: async () => {
+        const base = location.origin + location.pathname.replace("index.html", "");
+        const has = await fetch(base + "p/" + pid(url) + ".html", {method: "HEAD"}).then(r => r.ok).catch(() => false);
+        share(name, base + (has ? "p/" + pid(url) + ".html" : "#p=" + pid(url)), card.querySelector(".strip img"));
+      }}));
       return card;
     }));
     const single = one.length > 0;
@@ -269,13 +274,16 @@ $("f").onsubmit = async e => {
     }
     const line = [category, link, clean($("name").value), names.join(","), subs.join(",")].join(" | ");
     await saveSite("New product", html => html.replace(mark, () => mark + "\n" + line));
+    let linkFailed = false;
+    const first = $("photo").files[0];
+    try { await makePage(line, first && URL.createObjectURL(first)); } catch (err) { linkFailed = true; }
     try { localStorage.setItem("qb_token", $("token").value.trim()); } catch {}
     extra[category] ||= new Set();
     subs.forEach(x => extra[category].add(x));
     fill(category); fillSubs(subs);
     $("newcat").hidden = true; $("newcat").required = false;
     ["newcat", "link", "name", "photo"].forEach(id => $(id).value = "");
-    $("msg").textContent = "Added. It will show on the site in 1-2 minutes.";
+    $("msg").textContent = linkFailed ? "Added, but the photo link failed. Press Make photo links." : "Added. It will show on the site in 1-2 minutes.";
   } catch (err) { $("msg").textContent = err.message; }
   $("save").disabled = false;
 };
@@ -286,6 +294,73 @@ $("design").onclick = async () => {
     $("msg").textContent = "Design updated. Refresh the site in 2 minutes.";
   } catch (err) { $("msg").textContent = err.message; }
 };
+
+const pidOf = url => [...url].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) >>> 0, 7).toString(36);
+const esc = t => t.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
+const site = () => `${location.origin}/${repo}/`;
+
+async function putFile(path, content){
+  let sha;
+  try { sha = (await gh(path)).sha; } catch (err) { if (!err.message.includes("404")) throw err; }
+  await gh(path, {message: "Photo link", content, sha});
+}
+async function makePage(line, source){
+  const [, url, name, photo] = fields(line);
+  const id = pidOf(url);
+  let image = "";
+  const src = source || (photo || "").split(",")[0];
+  if (src) {
+    const img = new Image();
+    img.src = src;
+    await img.decode();
+    const scale = Math.min(1, 800 / Math.max(img.naturalWidth, img.naturalHeight));
+    const c = document.createElement("canvas");
+    c.width = Math.round(img.naturalWidth * scale);
+    c.height = Math.round(img.naturalHeight * scale);
+    const x = c.getContext("2d");
+    x.fillStyle = "#fff";
+    x.fillRect(0, 0, c.width, c.height);
+    x.drawImage(img, 0, 0, c.width, c.height);
+    await putFile("p/" + id + ".jpg", c.toDataURL("image/jpeg", .8).split(",")[1]);
+    image = `<meta property="og:image" content="${site()}p/${id}.jpg?v=${Date.now()}">
+<meta property="og:image:width" content="${c.width}">
+<meta property="og:image:height" content="${c.height}">`;
+  }
+  const page = `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>${esc(name)}</title>
+<meta property="og:title" content="${esc(name)}">
+<meta property="og:description" content="Quick Bazaar - tap to see all photos">
+<meta property="og:url" content="${site()}p/${id}.html">
+${image}
+<script>location.replace("../#p=${id}")<\/script>
+</head>
+<body><a href="../#p=${id}">${esc(name)}</a></body>
+</html>
+`;
+  await putFile("p/" + id + ".html", toBase64(new TextEncoder().encode(page)));
+}
+$("links").onclick = async () => {
+  $("links").disabled = true;
+  try {
+    await saveSite("Update design", html => html);
+    const lines = linesOf(decode((await gh("index.html")).content));
+    let failed = 0;
+    for (const [i, line] of lines.entries()) {
+      $("msg").textContent = "Making photo link " + (i + 1) + " of " + lines.length + "…";
+      try { await makePage(line); } catch (err) { failed++; }
+    }
+    $("msg").textContent = failed ? failed + " photo links failed. Press the button again." : "Photo links ready. Wait 2 minutes, then share.";
+    if (!failed) try { localStorage.setItem("qb_links", "1"); } catch {}
+  } catch (err) { $("msg").textContent = err.message; }
+  $("links").disabled = false;
+};
+
+setTimeout(() => {
+  try { if ($("token").value && !localStorage.getItem("qb_links")) $("links").click(); } catch {}
+});
 
 async function showList(){
   try {
@@ -329,6 +404,7 @@ async function rename(line, name){
       if (!html.includes("\n" + line + "\n")) throw new Error("Product not found. Show the list again.");
       return html.replace("\n" + line + "\n", () => "\n" + parts.join(" | ") + "\n");
     });
+    await makePage(parts.join(" | "));
     $("msg").textContent = "Name changed. The site updates in 1-2 minutes.";
   } catch (err) { $("msg").textContent = err.message; }
   await showList();
@@ -340,6 +416,12 @@ async function remove(line, name){
     let after = "";
     await saveSite("Delete product", html => after = html.replace("\n" + line + "\n", () => "\n"));
     $("msg").textContent = "Deleted. The site updates in 1-2 minutes.";
+    const url = fields(line)[1];
+    if (!linesOf(after).some(l => fields(l)[1] === url)) {
+      for (const path of ["p/" + pidOf(url) + ".html", "p/" + pidOf(url) + ".jpg"]) {
+        try { await gh(path, {message: "Delete photo link", sha: (await gh(path)).sha}, "DELETE"); } catch {}
+      }
+    }
     for (const photo of (fields(line)[3] || "").split(",")) {
       if (!photo || photo.startsWith("http") || after.includes(photo)) continue;
       try {
