@@ -188,7 +188,11 @@ body{margin:0;background:#f5f4f2;font-family:sans-serif;color:#1d2433}
           card.append(dots);
         }
       }
-      card.append(el("b", {textContent: name}), link(url, {className: "buy", textContent: "View on Amazon"}), el("button", {className: "share", textContent: "📤 Share", onclick: () => share(name, location.origin + location.pathname + "#p=" + pid(url), card.querySelector(".strip img"))}));
+      card.append(el("b", {textContent: name}), link(url, {className: "buy", textContent: "View on Amazon"}), el("button", {className: "share", textContent: "📤 Share", onclick: async () => {
+        const base = location.origin + location.pathname.replace("index.html", "");
+        const has = await fetch(base + "p/" + pid(url) + ".html", {method: "HEAD"}).then(r => r.ok).catch(() => false);
+        share(name, base + (has ? "p/" + pid(url) + ".html" : "#p=" + pid(url)), card.querySelector(".strip img"));
+      }}));
       return card;
     }));
     const single = one.length > 0;
